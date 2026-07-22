@@ -3,7 +3,7 @@ from scipy import sparse
 import numpy as np
 from scipy.sparse.linalg import norm
 from time import time
-from progressbar import progressbar
+from tqdm import tqdm
 from psi_score.utils import l_plus_m, dict_to_sparse_matrix, X
 
 from psi_score.linalg.push import push_nf_fifo, push_fifo
@@ -60,7 +60,7 @@ def power_newsfeed(A, b_i, Deg, max_iter=500, tol=1e-4):
     for _ in range(max_iter):
         p_i_old = p_i.copy()
         nnz_idx = np.where(p_i != 0)[0]
-        n_msg += Deg[nnz_idx].sum()     
+        n_msg += Deg[nnz_idx].sum()
         p_i = A.dot(p_i) + b_i
         n_mult += 1
         gap = np.sum(abs(p_i - p_i_old))
@@ -86,10 +86,10 @@ def wall_steady_state(i, c, p_i, d):
     return q_i
 
 def get_psi_score(
-        adjacency: dict[list], ls: Union[list, np.ndarray], 
-        ms: Union[list, np.ndarray], max_iter: int =500, 
+        adjacency: dict[list], ls: Union[list, np.ndarray],
+        ms: Union[list, np.ndarray], max_iter: int =500,
         tol: float =1e-4, solver: str ='power_psi',
-        ps: list[int] =[], qs: list[int] =[] 
+        ps: list[int] =[], qs: list[int] =[]
     ) -> tuple:
     """ Solves the Psi-score problem with a chosen algorithm.
 
@@ -110,7 +110,7 @@ def get_psi_score(
 
     max_iter: int, optional
         Maximum number of iterations for Power-Psi and Power-NF, default=500
-        
+
     tol: float, optional
         Tolerance for the convergence of the algorithms (except for scipy's solver), default=1e-4
     ps: list
@@ -134,15 +134,15 @@ def get_psi_score(
         The ``p_i`` vectors of some chosen ``i`` obtained with the push_nf or the power_nf method
     Q: dict[np.ndarray] (with ``solver='power_nf'``) or dict[dict] (with ``solver='push_nf'``)
         The ``q_i`` vectors of some chosen ``i`` obtained with the push_nf or the power_nf method
-    
+
     References
     ----------
-    * Giovanidis, A., Baynat, B., Magnien, C., & Vendeville, A. (2021). 
-      Ranking Online Social Users by Their Influence. IEEE/ACM Transactions on Networking, 29(5), 2198-2214. 
+    * Giovanidis, A., Baynat, B., Magnien, C., & Vendeville, A. (2021).
+      Ranking Online Social Users by Their Influence. IEEE/ACM Transactions on Networking, 29(5), 2198-2214.
       https://doi.org/10.1109/tnet.2021.3085201
-    * Arhachoui, N., Bautista, E., Danisch, M., & Giovanidis, A. (2022). 
-      A Fast Algorithm for Ranking Users by their Influence in Online Social Platforms. 
-      2022 IEEE/ACM International Conference on Advances in Social Networks Analysis and Mining (ASONAM), 526-533. 
+    * Arhachoui, N., Bautista, E., Danisch, M., & Giovanidis, A. (2022).
+      A Fast Algorithm for Ranking Users by their Influence in Online Social Platforms.
+      2022 IEEE/ACM International Conference on Advances in Social Networks Analysis and Mining (ASONAM), 526-533.
       https://doi.org/10.1109/ASONAM55673.2022.10068673
     """
 
@@ -170,7 +170,7 @@ def get_psi_score(
         Psi = []
         P = {}
         Q = {}
-        for i in progressbar(range(N)):
+        for i in tqdm(range(N)):
             b_i = B.dot(X(i, N))
             p_i, n_msg_i, n_mult_i, n_iter_i = power_newsfeed(A, b_i, Deg, max_iter=max_iter, tol=tol)
             n_mult += n_mult_i
@@ -186,10 +186,10 @@ def get_psi_score(
         return Psi, t, n_msg, n_mult, n_iter, P, Q
 
     elif solver == 'power_psi':
-        At = A.T 
+        At = A.T
         s = c
         B_norm = norm(B, ord=1)
-        for i in progressbar(range(max_iter)):
+        for i in tqdm(range(max_iter)):
             s_old = s.copy()
             nnz_idx = np.where(s != 0)[0]
             n_msg += Deg[nnz_idx].sum()
@@ -211,7 +211,7 @@ def get_psi_score(
         P = {}
         Q = {}
         tol = tol * (1 - np.max(A.sum(axis=1)))
-        for i in progressbar(range(N)):
+        for i in tqdm(range(N)):
             if i in B_t:
                 p_i, n_msg_i, n_iter_i = push_nf_fifo(i, A_t, B_t[i], eps=tol)
                 n_msg += n_msg_i
@@ -227,7 +227,7 @@ def get_psi_score(
         t = time() - t
         Psi = np.array(Psi)
         return Psi, t, n_msg, n_iter, P, Q
-    
+
     elif solver == 'push_psi':
         c = {i: c[i] for i in range(N) if c[i] != 0}
         d = np.array(d)
@@ -242,7 +242,6 @@ def get_psi_score(
 
         return Psi, t, n_msg, n_iter
 
-    
+
     else:
         raise ValueError('Unknown solver.')
-

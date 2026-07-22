@@ -1,30 +1,32 @@
-[tool.poetry]
+[project]
 name = "psi-score"
 version = "1.0.0"
 description = "Metric of user influence in Online Social Networks"
-authors = ["Nouamane Arhachoui <nouamane.arhachoui@lip6.fr>"]
+authors = [
+    { name = "Nouamane Arhachoui", email = "nouamane.arhachoui@lip6.fr" }
+]
 license = "MIT"
 readme = "README.md"
 homepage = "https://github.com/NouamaneA/psi-score"
 repository = "https://github.com/NouamaneA/psi-score"
 keywords = ["graph algorithms", "network science", "markov chain", "social networks", "pagerank"]
-include = [
-    "AUTHORS.md",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "LICENSE",
-    "README.md",
-    "tests"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "tqdm",
 ]
 
-[tool.poetry.dependencies]
-python = ">=3.9,<3.11"
-numpy = "^1.23.1"
-scipy = "^1.8.1"
-progressbar2 = "^4.0.0"
-
-[tool.poetry.dev-dependencies]
+[dependency-groups]
+dev = ["pytest", "ipykernel", "networkx"]
 
 [build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.11.21,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = ["psi_score"]
+module-root = ""
+
+[tool.uv]
+package = true
