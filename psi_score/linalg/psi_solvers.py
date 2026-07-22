@@ -21,16 +21,17 @@ def propagation_matrix(adjacency, ls, ms, lpms, solver):
     d = []
     for j in adjacency:
         A[j] = dict()
-        for k in adjacency[j]:
-            A[j][k] = ms[k] / lpms[j]
-            if solver == 'push_nf':
-                if ms[k] != 0:
-                    A_t[k][j] = ms[k] / lpms[j]
-                if ls[k] != 0:
-                    B_t[k][j] = ls[k] / lpms[j]
-            else:
-                B[j][k] = ls[k] / lpms[j]
-                Deg[j] += 1
+        if lpms[j] != 0: # having silent leaders gives a 0 row in A
+            for k in adjacency[j]:
+                A[j][k] = ms[k] / lpms[j]
+                if solver == 'push_nf':
+                    if ms[k] != 0:
+                        A_t[k][j] = ms[k] / lpms[j]
+                    if ls[k] != 0:
+                        B_t[k][j] = ls[k] / lpms[j]
+                else:
+                    B[j][k] = ls[k] / lpms[j]
+                    Deg[j] += 1
         if ls[j]+ms[j] == 0:
             c.append(0)
             d.append(0)
