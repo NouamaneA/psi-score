@@ -246,3 +246,100 @@ def get_psi_score(
 
     else:
         raise ValueError('Unknown solver.')
+
+def get_p_q(
+        adjacency: dict[list], ls: Union[list, np.ndarray],
+        ms: Union[list, np.ndarray], ps: list[int] =[], qs: list[int] =[],
+        max_iter: int =500, tol: float =1e-4, solver: str ='power_nf'
+    ) -> tuple:
+    """ Computes ``p_i``/``q_i`` for a chosen list of nodes ``i``, without computing the full Psi-score vector.
+
+    Only the ``power_nf`` and ``push_nf`` solvers give access to the per-node vectors ``p_i``/``q_i``,
+    each of which is computed independently of the others. Restricting the computation to
+    ``ps``/``qs`` is therefore much faster than ``get_psi_score(..., ps=ps, qs=qs)`` on large graphs,
+    which still computes every node's ``p_i``/``q_i`` to build the Psi-score vector.
+
+    Parameters
+    ----------
+    adjacency: dict[list]
+        Adjacency list of the graph where edges go from followers to leaders.
+    ls: Union[list, np.ndarray]
+        Posting activity of each node.
+    ms: Union[list, np.ndarray]
+        Re-posting activity of each node.
+    ps: list
+        List of nodes ``i`` for which we want the ``p_i`` vector.
+    qs: list
+        List of nodes ``i`` for which we want the ``q_i`` vector.
+    solver: str
+        * ``'power_nf'``, power iterations for each vector ``p_i``.
+        * ``'push_nf'``, push-based method for each vector ``p_i``.
+
+    max_iter: int, optional
+        Maximum number of iterations for Power-NF, default=500
+
+    tol: float, optional
+        Tolerance for the convergence of the algorithms, default=1e-4
+
+    Returns
+    -------
+    P: dict[np.ndarray] (with ``solver='power_nf'``) or dict[dict] (with ``solver='push_nf'``)
+        The ``p_i`` vectors of the chosen ``ps``
+    Q: dict[np.ndarray] (with ``solver='power_nf'``) or dict[dict] (with ``solver='push_nf'``)
+        The ``q_i`` vectors of the chosen ``qs``
+    t: float
+        Computation time in seconds.
+    n_msg: int
+        Number of messages (or update in the Psi-score vector).
+    n_mult: int
+        Number of matrix-vector multiplications to reach convergence, only for ``solver='power_nf'``.
+    n_iter: int
+        Number of iterations to reach convergence.
+    """
+    if solver not in ('power_nf', 'push_nf'):
+        raise ValueError("get_p_q only supports solver='power_nf' or 'push_nf'.")
+
+    N = len(adjacency)
+    ids = sorted(set(ps) | set(qs))
+    lpms = l_plus_m(adjacency, ls, ms)
+    t = time()
+    n_mult = 0
+    n_msg = 0
+    n_iter = 0
+    P = {}
+    Q = {}
+
+    if solver == 'power_nf':
+        A, B, c, d, Deg = propagation_matrix(adjacency, ls, ms, lpms, solver)
+        t = time()
+        for i in tqdm(ids):
+            b_i = B.dot(X(i, N))
+            p_i, n_msg_i, n_mult_i, n_iter_i = power_newsfeed(A, b_i, Deg, max_iter=max_iter, tol=tol)
+            n_mult += n_mult_i
+            n_msg += n_msg_i
+            n_iter += n_iter_i
+            q_i = wall_steady_state(i, c, p_i, d)
+            if i in ps:
+                P[i] = p_i
+            if i in qs:
+                Q[i] = q_i
+        t = time() - t
+        return P, Q, t, n_msg, n_mult, n_iter
+
+    else:
+        A_t, B_t, c, d, A = propagation_matrix(adjacency, ls, ms, lpms, solver='push_nf')
+        tol = tol * (1 - np.max(A.sum(axis=1)))
+        for i in tqdm(ids):
+            if i in B_t:
+                p_i, n_msg_i, n_iter_i = push_nf_fifo(i, A_t, B_t[i], eps=tol)
+                n_msg += n_msg_i
+                n_iter += n_iter_i
+            else:
+                p_i = dict()
+            q_i = wall_steady_state(i, c, p_i, d)
+            if i in ps:
+                P[i] = p_i
+            if i in qs:
+                Q[i] = q_i
+        t = time() - t
+        return P, Q, t, n_msg, n_iter

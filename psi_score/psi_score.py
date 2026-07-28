@@ -1,5 +1,5 @@
 import numpy as np
-from psi_score.linalg.psi_solvers import get_psi_score
+from psi_score.linalg.psi_solvers import get_psi_score, get_p_q
 from typing import Union
 
 class PsiScore:
@@ -54,12 +54,12 @@ class PsiScore:
 
     References
     ----------
-    * Giovanidis, A., Baynat, B., Magnien, C., & Vendeville, A. (2021). 
-      Ranking Online Social Users by Their Influence. IEEE/ACM Transactions on Networking, 29(5), 2198-2214. 
+    * Giovanidis, A., Baynat, B., Magnien, C., & Vendeville, A. (2021).
+      Ranking Online Social Users by Their Influence. IEEE/ACM Transactions on Networking, 29(5), 2198-2214.
       https://doi.org/10.1109/tnet.2021.3085201
-    * Arhachoui, N., Bautista, E., Danisch, M., & Giovanidis, A. (2022). 
-      A Fast Algorithm for Ranking Users by their Influence in Online Social Platforms. 
-      2022 IEEE/ACM International Conference on Advances in Social Networks Analysis and Mining (ASONAM), 526-533. 
+    * Arhachoui, N., Bautista, E., Danisch, M., & Giovanidis, A. (2022).
+      A Fast Algorithm for Ranking Users by their Influence in Online Social Platforms.
+      2022 IEEE/ACM International Conference on Advances in Social Networks Analysis and Mining (ASONAM), 526-533.
       https://doi.org/10.1109/ASONAM55673.2022.10068673
     """
 
@@ -79,7 +79,7 @@ class PsiScore:
     def fit(self, adjacency: dict[list], lambdas: Union[list, np.ndarray], mus: Union[list, np.ndarray],
             ps: list[int] =[], qs: list[int] =[]) -> 'PsiScore':
         """Fit algorithm.
-        
+
         Parameters
         ----------
         adjacency:
@@ -107,6 +107,36 @@ class PsiScore:
             raise ValueError('Unknown solver.')
         return self
 
+    def fit_p_q(self, adjacency: dict[list], lambdas: Union[list, np.ndarray], mus: Union[list, np.ndarray],
+                ps: list[int] =[], qs: list[int] =[]) -> 'PsiScore':
+        """Fit ``p_i``/``q_i`` for a chosen list of nodes ``i``, without computing the full Psi-score vector.
+
+        Only the ``power_nf`` and ``push_nf`` solvers give access to the per-node vectors ``p_i``/``q_i``,
+        each of which is computed independently of the others. This is much faster than
+        ``fit(..., ps=ps, qs=qs)`` on large graphs, which still computes every node's ``p_i``/``q_i``
+        to build the Psi-score vector. ``self.scores`` is left to ``None``, since it is not computed here.
+
+        Parameters
+        ----------
+        adjacency:
+            Adjacency list of the graph where edges go from followers to leaders.
+        lambdas:
+            Posting activity of each node.
+        mus:
+            Re-posting activity of each node.
+        ps: list
+            List of nodes ``i`` for which we want the ``p_i`` vector.
+        qs: list
+            List of nodes ``i`` for which we want the ``q_i`` vector.
+        """
+        if self.solver == 'power_nf':
+            self.P, self.Q, self.time, self.n_msg, self.n_mult, self.n_iter = get_p_q(adjacency, lambdas, mus, ps=ps, qs=qs, max_iter=self.max_iter, tol=self.tol, solver=self.solver)
+        elif self.solver == 'push_nf':
+            self.P, self.Q, self.time, self.n_msg, self.n_iter = get_p_q(adjacency, lambdas, mus, ps=ps, qs=qs, max_iter=self.max_iter, tol=self.tol, solver=self.solver)
+        else:
+            raise ValueError("fit_p_q only supports solver='power_nf' or 'push_nf'.")
+        return self
+
     def fit_transform(self, *args, **kwargs) -> np.ndarray:
         """Fit algorithm and return the Psi-score vector.
 
@@ -118,7 +148,7 @@ class PsiScore:
         -------
         scores: np.ndarray
             Psi-score vector.
-        
+
         """
         self.fit(*args, **kwargs)
         return self.scores
